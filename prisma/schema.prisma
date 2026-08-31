@@ -1,0 +1,306 @@
+// CipherForge — Prisma schema
+// Run `npx prisma db push` (dev) or `npx prisma migrate dev` to sync this to Postgres.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Auth (NextAuth.js / Auth.js — Prisma adapter shape)
+// ─────────────────────────────────────────────────────────────────────────
+
+enum Role {
+  STUDENT
+  ADMIN
+}
+
+enum SkillLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+model User {
+  id             String     @id @default(cuid())
+  name           String?
+  email          String?    @unique
+  emailVerified  DateTime?
+  image          String?
+  passwordHash   String? // null for OAuth-only accounts
+  role           Role       @default(STUDENT)
+  skillLevel     SkillLevel @default(BEGINNER)
+
+  xp             Int        @default(0)
+  level          Int        @default(1)
+  currentStreak  Int        @default(0)
+  longestStreak  Int        @default(0)
+  lastActiveDate DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  accounts     Account[]
+  sessions     Session[]
+  progress     UserProgress[]
+  attempts     Attempt[]
+  badges       UserBadge[]
+  certificates Certificate[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Learning content
+// ─────────────────────────────────────────────────────────────────────────
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+  EXPERT
+}
+
+enum MissionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+// Maps 1:1 to a component in components/simulations — the key selects the
+// React component that renders the interactive mission environment.
+enum SimulationType {
+  PASSWORD_LAB
+  PHISHING_INBOX
+  BEC_INBOX
+  DLP_CLASSIFIER
+  RANSOMWARE_DESKTOP
+  SCAM_TRIAGE
+  BUSINESS_LOGIC_APP
+  IDOR_APP
+  INJECTION_APP
+  LLM_CHAT
+  OWASP_SUITE
+  PAYMENT_CHECKOUT
+  KILL_CHAIN_MAP
+  PRIVESC_TERMINAL
+  MISCONFIG_AUDIT
+  SOCIAL_ENGINEERING
+}
+
+model LearningPath {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  title       String
+  description String  @db.Text
+  icon        String // lucide icon name
+  color       String // token name, e.g. "violet" | "cyan" | "magenta" | "amber"
+  order       Int     @default(0)
+  published   Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  missions     PathMission[]
+  certificates Certificate[]
+
+  @@map("learning_paths")
+}
+
+model Mission {
+  id          String     @id @default(cuid())
+  slug        String     @unique
+  title       String
+  summary     String     @db.Text
+  category    String // e.g. "Phishing & Social Engineering", "Web App Security"
+  difficulty  Difficulty
+  estimatedMinutes Int
+  xpReward    Int        @default(100)
+  status      MissionStatus @default(PUBLISHED)
+
+  simulationType SimulationType
+
+  // Structured content — kept as JSON so new missions can be authored
+  // without a schema migration. Shape documented in /types/mission.ts.
+  objectives    Json // string[]
+  briefing      Json // { narrative: string; scenario: string }
+  tasks         Json // { id: string; label: string; hint?: string }[]
+  hints         Json // { id: string; cost: number; text: string }[]
+  debrief       Json // { summary: string; keyTakeaways: string[]; references?: string[] }
+  simulationConfig Json // per-simulation-type config consumed by the component
+
+  prerequisiteIds String[] @default([]) // Mission.id[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pathLinks PathMission[]
+  progress  UserProgress[]
+  attempts  Attempt[]
+
+  @@index([category])
+  @@index([status])
+  @@map("missions")
+}
+
+model PathMission {
+  id       String @id @default(cuid())
+  pathId   String
+  missionId String
+  order    Int
+
+  path    LearningPath @relation(fields: [pathId], references: [id], onDelete: Cascade)
+  mission Mission      @relation(fields: [missionId], references: [id], onDelete: Cascade)
+
+  @@unique([pathId, missionId])
+  @@map("path_missions")
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Progress & attempts
+// ─────────────────────────────────────────────────────────────────────────
+
+enum ProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+model UserProgress {
+  id         String         @id @default(cuid())
+  userId     String
+  missionId  String
+  status     ProgressStatus @default(NOT_STARTED)
+  bestScore  Int            @default(0)
+  attemptsCount Int         @default(0)
+  hintsUsed  Int            @default(0)
+  startedAt  DateTime?
+  completedAt DateTime?
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mission Mission @relation(fields: [missionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, missionId])
+  @@map("user_progress")
+}
+
+model Attempt {
+  id          String   @id @default(cuid())
+  userId      String
+  missionId   String
+  score       Int      @default(0)
+  maxScore    Int      @default(100)
+  hintsUsed   Int      @default(0)
+  timeSpentSec Int     @default(0)
+  passed      Boolean  @default(false)
+  // Free-form log of actions taken during the simulation, used for the
+  // post-mission debrief and for admin analytics.
+  actionLog   Json?
+  createdAt   DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mission Mission @relation(fields: [missionId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([missionId])
+  @@map("attempts")
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Badges & certificates
+// ─────────────────────────────────────────────────────────────────────────
+
+enum BadgeCriteriaType {
+  MISSION_COMPLETE
+  PATH_COMPLETE
+  STREAK
+  SCORE_THRESHOLD
+  CATEGORY_MASTERY
+}
+
+model Badge {
+  id          String            @id @default(cuid())
+  slug        String            @unique
+  title       String
+  description String
+  icon        String // lucide icon name
+  tier        String            @default("bronze") // bronze | silver | gold | platinum
+  criteriaType BadgeCriteriaType
+  criteriaValue String // e.g. missionId, pathId, streak count, category name — interpreted per criteriaType
+
+  createdAt DateTime @default(now())
+
+  users UserBadge[]
+
+  @@map("badges")
+}
+
+model UserBadge {
+  id       String   @id @default(cuid())
+  userId   String
+  badgeId  String
+  earnedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeId])
+  @@map("user_badges")
+}
+
+model Certificate {
+  id          String   @id @default(cuid())
+  userId      String
+  pathId      String
+  serialNumber String  @unique
+  issuedAt    DateTime @default(now())
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  path LearningPath @relation(fields: [pathId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, pathId])
+  @@map("certificates")
+}

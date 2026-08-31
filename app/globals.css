@@ -1,0 +1,104 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  CipherForge design tokens.
+  Palette is deliberately a "forge" theme: void-black base, hot violet as the
+  signature accent (the "forge" flame), cyan for live/active states (the
+  "terminal" feel), magenta reserved for critical alerts, amber for warnings.
+  Do not add new accent colors ad hoc — reuse these five.
+*/
+@layer base {
+  :root {
+    --background: 222 47% 5%;
+    --foreground: 210 20% 92%;
+
+    --card: 222 40% 8%;
+    --card-foreground: 210 20% 92%;
+
+    --popover: 222 40% 8%;
+    --popover-foreground: 210 20% 92%;
+
+    --primary: 258 90% 66%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 222 30% 14%;
+    --secondary-foreground: 210 20% 92%;
+
+    --muted: 222 30% 12%;
+    --muted-foreground: 217 15% 60%;
+
+    --accent: 189 94% 60%;
+    --accent-foreground: 222 47% 5%;
+
+    --destructive: 350 90% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 222 30% 16%;
+    --input: 222 30% 16%;
+    --ring: 258 90% 66%;
+
+    --radius: 0.625rem;
+
+    /* CipherForge-specific tokens */
+    --cipher-void: 224 50% 4%;
+    --cipher-deep: 224 45% 7%;
+    --cipher-panel: 224 38% 10%;
+    --cipher-line: 224 30% 17%;
+    --cipher-cyan: 189 94% 60%;
+    --cipher-violet: 258 90% 66%;
+    --cipher-magenta: 333 90% 56%;
+    --cipher-amber: 38 100% 60%;
+    --cipher-danger: 353 92% 63%;
+    --cipher-success: 145 63% 49%;
+
+    --font-display: "Space Grotesk", "Segoe UI", sans-serif;
+    --font-sans: "Inter", "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", "Fira Code", monospace;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    background-image:
+      radial-gradient(circle at 15% 0%, hsl(var(--cipher-violet) / 0.10), transparent 45%),
+      radial-gradient(circle at 85% 15%, hsl(var(--cipher-cyan) / 0.08), transparent 40%);
+    background-attachment: fixed;
+  }
+  h1, h2, h3, h4 {
+    @apply font-display tracking-tight;
+  }
+  ::selection {
+    background: hsl(var(--cipher-violet) / 0.35);
+  }
+}
+
+@layer utilities {
+  .text-glow-violet {
+    text-shadow: 0 0 24px hsl(var(--cipher-violet) / 0.55);
+  }
+  .text-glow-cyan {
+    text-shadow: 0 0 24px hsl(var(--cipher-cyan) / 0.55);
+  }
+  .cipher-grid-bg {
+    background-image: var(--tw-gradient-grid, none);
+  }
+  .cipher-panel {
+    @apply bg-cipher-panel/80 border border-cipher-line rounded-lg backdrop-blur;
+  }
+  .cipher-mono {
+    font-family: var(--font-mono);
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--cipher-line)) transparent;
+  }
+}
